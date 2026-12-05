@@ -105,15 +105,15 @@ function ilsLine(e){
 }
 
 /* ---------- state + storage ---------- */
-const S={trips:[],exps:[],tripId:null,view:'exp',unit:null,q:'',cloud:false};
+const S={trips:[],exps:[],tomb:[],tripId:null,view:'exp',unit:null,q:'',cloud:false};
 const LS='travelExpenses.v1';
 let dbc=null,baseId=null;
-function lsSave(){try{localStorage.setItem(LS,JSON.stringify({trips:S.trips,exps:S.exps,tripId:S.tripId,last:S.last,fx:S.fx}))}catch(e){}}
-function lsLoad(){try{const o=JSON.parse(localStorage.getItem(LS)||'{}');S.trips=o.trips||[];S.exps=o.exps||[];S.tripId=o.tripId||null;S.last=o.last||{};S.fx=o.fx||null}catch(e){S.last={}}}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({trips:S.trips,exps:S.exps,tripId:S.tripId,last:S.last,fx:S.fx,tomb:S.tomb}))}catch(e){}}
+function lsLoad(){try{const o=JSON.parse(localStorage.getItem(LS)||'{}');S.trips=o.trips||[];S.exps=o.exps||[];S.tripId=o.tripId||null;S.last=o.last||{};S.fx=o.fx||null;S.tomb=o.tomb||[];S.trips.concat(S.exps).forEach(x=>{x.u=x.u||x.created||1})}catch(e){S.last={}}}
 const key=(k,o)=>(k==='trip'?'t_':'e_')+o.id;
 function remote(op,k,o){if(!dbc)return;try{const d=dbc.collection(baseId).doc(key(k,o));const p=op==='set'?d.set(Object.assign({kind:k},o)):d.delete();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
-function saveItem(k,o){const arr=k==='trip'?S.trips:S.exps;const i=arr.findIndex(x=>x.id===o.id);if(i<0)arr.push(o);else arr[i]=o;lsSave();remote('set',k,o)}
-function delItem(k,id){const arr=k==='trip'?S.trips:S.exps;const i=arr.findIndex(x=>x.id===id);if(i<0)return;const o=arr[i];arr.splice(i,1);lsSave();remote('del',k,o)}
+function saveItem(k,o){o.u=Date.now();const arr=k==='trip'?S.trips:S.exps;const i=arr.findIndex(x=>x.id===o.id);if(i<0)arr.push(o);else arr[i]=o;S.tomb=S.tomb.filter(t=>!(t.k===k&&t.id===o.id));lsSave();remote('set',k,o);schedulePush()}
+function delItem(k,id){const arr=k==='trip'?S.trips:S.exps;const i=arr.findIndex(x=>x.id===id);if(i<0)return;const o=arr[i];arr.splice(i,1);S.tomb.push({k,id,u:Date.now()});lsSave();remote('del',k,o);schedulePush()}
 function rows(snap){const f=d=>typeof d.data==='function'?d.data():d;if(Array.isArray(snap))return snap.map(f);if(snap&&snap.docs)return snap.docs.map(f);const out=[];if(snap&&snap.forEach)snap.forEach(d=>out.push(f(d)));return out}
 async function connect(){
   try{
@@ -142,6 +142,69 @@ const inRange=e=>{const t=S.trips.find(x=>x.id===e.tripId);return !t||((!t.start
 const clampDate=(d,t)=>(t&&t.start&&d<t.start)?t.start:((t&&t.end&&d>t.end)?t.end:d);
 const rangeTxt=t=>(t.start?fmtShort(t.start):'…')+' – '+(t.end?fmtShort(t.end):'…');
 const plusDays=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('sv')};
+
+
+/* ---------- Google Drive sync (appDataFolder) ---------- */
+const GCID='882884943374-6lu1edt8bfoakjg9jie7j37icfur5mou.apps.googleusercontent.com';/* Google OAuth Client ID */
+const GSCOPE='https://www.googleapis.com/auth/drive.appdata',DFILE='trip-expenses.json',LSD='travelExpenses.drive';
+const D={tok:null,exp:0,fid:null,busy:false,again:false,tc:null,t:null,status:''};
+const dLinked=()=>{try{return !!GCID&&localStorage.getItem(LSD)==='1'}catch(e){return false}};
+function setDS(t){D.status=t;const el=document.getElementById('dstat');if(el)el.textContent=t}
+function loadGis(){return new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=()=>res();s.onerror=()=>rej(new Error('gis'));document.head.append(s)})}
+function getToken(interactive){return new Promise(async(res,rej)=>{
+  if(D.tok&&Date.now()<D.exp-60000)return res(D.tok);
+  try{await loadGis()}catch(e){return rej(e)}
+  if(!D.tc)D.tc=google.accounts.oauth2.initTokenClient({client_id:GCID,scope:GSCOPE,callback:()=>{}});
+  D.tc.callback=r=>{if(!r||r.error)return rej(new Error((r&&r.error)||'auth'));D.tok=r.access_token;D.exp=Date.now()+(Number(r.expires_in)||3600)*1000;try{localStorage.setItem(LSD,'1')}catch(e){}res(D.tok)};
+  D.tc.error_callback=e=>rej(new Error((e&&e.type)||'popup'));
+  D.tc.requestAccessToken({prompt:interactive?'':'none'});
+})}
+async function dfetch(url,opt){opt=opt||{};const t=await getToken(false);
+  const r=await fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+t},opt.headers||{})}));
+  if(!r.ok){if(r.status===401)D.tok=null;throw new Error('drive '+r.status)}return r}
+async function findFile(){const r=await dfetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q='+encodeURIComponent("name='"+DFILE+"'")+'&fields=files(id)');const j=await r.json();return j.files&&j.files[0]?j.files[0].id:null}
+async function readRemote(id){return (await dfetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media')).json()}
+async function writeRemote(id,data){
+  if(id){await dfetch('https://www.googleapis.com/upload/drive/v3/files/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});return id}
+  const b='tx'+Date.now();
+  const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:DFILE,parents:['appDataFolder']})+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify(data)+'\r\n--'+b+'--';
+  const r=await dfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});
+  return (await r.json()).id}
+function mergeData(rem){
+  const all=new Map();
+  const add=(k,x,del)=>{const key=k+':'+x.id,u=x.u||0,cur=all.get(key);if(!cur||u>cur.u||(u===cur.u&&del&&!cur.del))all.set(key,{k,x,u,del})};
+  S.trips.forEach(x=>add('trip',x,false));S.exps.forEach(x=>add('exp',x,false));S.tomb.forEach(t=>add(t.k,t,true));
+  if(rem){(rem.trips||[]).forEach(x=>x&&x.id&&add('trip',x,false));(rem.exps||[]).forEach(x=>x&&x.id&&add('exp',x,false));(rem.tomb||[]).forEach(t=>t&&t.id&&add(t.k,t,true))}
+  const old=Date.now()-180*864e5;
+  S.trips=[];S.exps=[];S.tomb=[];
+  all.forEach(v=>{if(v.del){if(v.u>old)S.tomb.push({k:v.k,id:v.x.id,u:v.u})}else(v.k==='trip'?S.trips:S.exps).push(v.x)});
+  if(S.tripId!=='all'&&!S.trips.find(t=>t.id===S.tripId))S.tripId=S.trips.length?latestTrip().id:null;
+}
+async function syncNow(interactive){
+  if(!GCID)return;if(D.busy){D.again=true;return}
+  D.busy=true;setDS('מסנכרן…');
+  try{
+    await getToken(interactive);
+    const id=D.fid||await findFile();
+    const rem=id?await readRemote(id):null;
+    mergeData(rem);lsSave();
+    D.fid=await writeRemote(id,{v:2,trips:S.trips,exps:S.exps,tomb:S.tomb});
+    setDS('מסונכרן ✓ '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}));
+    if(!document.querySelector('.ov'))render();
+  }catch(e){setDS('לא מחובר. לחצו על "חיבור מחדש"');if(interactive)toast('החיבור ל-Drive נכשל')}
+  finally{D.busy=false;if(D.again){D.again=false;schedulePush()}}
+}
+function schedulePush(){if(!dLinked())return;clearTimeout(D.t);D.t=setTimeout(()=>syncNow(false),1500)}
+function driveCard(){
+  if(!GCID)return null;
+  const on=dLinked();
+  return h('div',{class:'card'},
+    h('div',{class:'ttl'},'☁️ סנכרון ל-Google Drive'),
+    h('div',{class:'mute',id:'dstat',style:'margin:6px 0'},on?(D.status||'ממתין לסנכרון'):'הנתונים נשמרים בדרייב שלכם בלבד (תיקיית האפליקציה), ומסונכרנים בין מכשירים.'),
+    h('div',{class:'row'},
+      h('button',{class:on?'ghost grow':'pri grow',onclick:()=>syncNow(true).then(()=>render())},on?'סנכרון עכשיו / חיבור מחדש':'חיבור ל-Google Drive'),
+      on?h('button',{class:'ghost',onclick:()=>{try{localStorage.removeItem(LSD)}catch(e){}D.tok=null;setDS('');render();toast('נותק. הנתונים נשארו במכשיר ובדרייב')}},'ניתוק'):null));
+}
 
 /* ---------- ui helpers ---------- */
 function toast(m){const t=h('div',{class:'toast'},m);document.body.append(t);setTimeout(()=>t.remove(),1800)}
@@ -336,6 +399,7 @@ function viewTrips(){
       h('div',{class:'mute'},[(t.start||t.end)?rangeTxt(t):null,ex.length+' הוצאות',(!t.start||!t.end)?'⚠️ חסר טווח תאריכים (ערכו את הנסיעה)':null].filter(Boolean).join(' · ')),
       h('div',{style:'margin-top:6px;direction:ltr;text-align:right;font-weight:600'},[Object.keys(tot).map(c=>money(tot[c],c)).join(' · '),ilsStr(ex)].filter(Boolean).join(' = ')||'—')));
   });
+  {const dc=driveCard();if(dc)out.push(dc)}
   out.push(h('div',{class:'mute',style:'margin:14px 4px'},S.fx?'💱 שערי המרה עודכנו: '+fmtShort(S.fx.date):'💱 שערים עדיין לא נמשכו (נדרש אינטרנט)'));
   out.push(h('div',{class:'mute',style:'margin:18px 4px;line-height:1.6'},S.cloud?'☁️ הנתונים נשמרים בחשבון שלך ומסונכרנים בין מכשירים.':'📱 הנתונים נשמרים במכשיר הזה בלבד. מומלץ לייצא CSV מדי פעם לגיבוי.'));
   return out;
@@ -355,7 +419,7 @@ function render(){
 const SNAP={"date":"2026-12-02","rates":{"BGN":1.81298,"GEL":1.25813,"AED":0.890536,"EGP":0.0606565,"JOD":4.61282,"MAD":0.322697,"VND":0.000124956,"LKR":0.00997613,"AMD":0.00905175,"UAH":0.0721066,"RSD":0.0300706,"ARS":0.00202184,"CLP":0.00316965,"COP":0.00094809,"PEN":0.933725,"AUD":2.16277,"BRL":0.583703,"CAD":2.2898,"CHF":3.84246,"CNY":0.490124,"CZK":0.145618,"DKK":0.474203,"EUR":3.54384,"GBP":4.25007,"HKD":0.41658,"HUF":0.00960892,"IDR":0.000177305,"INR":0.035105,"ISK":0.0258679,"JPY":0.020231,"KRW":0.0024593,"MXN":0.166467,"MYR":0.784129,"NOK":0.331697,"NZD":1.77001,"PHP":0.0510162,"PLN":0.801282,"RON":0.663922,"SEK":0.315627,"SGD":2.52143,"THB":0.0958589,"TRY":0.0641824,"USD":3.26445,"ZAR":0.18748}};
 lsLoad();if(!S.tripId&&S.trips.length)S.tripId=latestTrip().id;
 if(!S.fx||(S.fx.date||'')<SNAP.date)S.fx={rates:SNAP.rates,date:SNAP.date,ts:0};
-render();connect();fetchRates();
+render();connect();fetchRates();if(dLinked())syncNow(false);
 try{if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 </script>
 </body>
