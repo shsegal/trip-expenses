@@ -408,7 +408,12 @@ function render(){
   const app=$('#app');app.replaceChildren();
   document.querySelectorAll('nav,.fab').forEach(n=>n.remove());
   if(!S.trips.length&&S.view!=='trips'){
-    app.append(h('div',{class:'empty',style:'padding-top:80px'},h('div',{class:'e'},'🧳'),h('h2',{style:'color:var(--ink);font-size:20px'},'מעקב הוצאות בנסיעה'),h('div',{},'מתחילים בנסיעה הראשונה'),h('div',{style:'height:14px'}),h('button',{class:'pri',onclick:()=>tripForm()},'＋ יצירת נסיעה')));return}
+    app.append(h('div',{class:'empty',style:'padding-top:80px'},h('div',{class:'e'},'🧳'),h('h2',{style:'color:var(--ink);font-size:20px'},'מעקב הוצאות בנסיעה'),h('div',{},'מתחילים בנסיעה הראשונה'),h('div',{style:'height:14px'}),h('button',{class:'pri',onclick:()=>tripForm()},'＋ יצירת נסיעה'),
+      h('div',{style:'height:28px'}),h('div',{class:'mute'},'יש כבר נתונים במכשיר או בדרייב?'),h('div',{style:'height:8px'}),
+      GCID?h('button',{onclick:()=>syncNow(true).then(()=>render())},'☁️ חיבור ל-Google Drive'):null,
+      GCID?h('div',{style:'height:8px'}):null,
+      h('button',{class:'ghost',onclick:restoreSheet},'שחזור מגיבוי JSON'),
+      GCID?h('div',{class:'mute',id:'dstat',style:'margin-top:10px'},D.status||''):null));return}
   app.append(header());
   const v=S.view==='stats'?viewStats():S.view==='trips'?viewTrips():viewExpenses();
   app.append(...v);
