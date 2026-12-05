@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+
+<title>מעקב הוצאות בנסיעה</title>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#16211f;--mute:#667370;--line:#e1e7e5;--pri:#0f766e;--pri-ink:#fff;--soft:#e3f2ef;--danger:#c0392b;--bar:#14b8a6}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1514;--card:#17211f;--ink:#e8f0ee;--mute:#92a29f;--line:#27342f;--pri:#2dd4bf;--pri-ink:#04201c;--soft:#173a35;--danger:#ff7b6b;--bar:#2dd4bf}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif;font-size:16px}
+#app{max-width:560px;margin:0 auto;padding:0 14px calc(150px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 0 8px;display:flex;gap:8px;align-items:center}
+header select{flex:1}
+h2{font-size:15px;margin:18px 2px 8px;color:var(--mute);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-height:44px}
+textarea{min-height:70px;resize:vertical}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 2px 5px}
+button{font:inherit;border:0;border-radius:10px;padding:11px 16px;min-height:44px;background:var(--soft);color:var(--ink);cursor:pointer}
+button.pri{background:var(--pri);color:var(--pri-ink);font-weight:600}
+button.dng{background:transparent;color:var(--danger);border:1px solid var(--danger)}
+button.ghost{background:transparent;border:1px solid var(--line)}
+nav{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;border-radius:0;background:transparent;color:var(--mute);padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;min-height:56px}
+nav button span{font-size:20px;line-height:1}
+nav button.on{color:var(--pri);font-weight:700}
+.fab{position:fixed;left:16px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:7;width:60px;height:60px;border-radius:50%;font-size:32px;line-height:1;padding:0;background:var(--pri);color:var(--pri-ink);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{min-width:0}
+.grow{flex:1}
+.mute{color:var(--mute);font-size:13px}
+.item{display:flex;gap:12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:last-child{border-bottom:0}
+.ico{font-size:24px;width:34px;text-align:center}
+.amt{font-weight:700;white-space:nowrap;direction:ltr;text-align:left}
+.ttl{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dayh{display:flex;justify-content:space-between;margin:16px 4px 6px;font-size:13px;color:var(--mute)}
+.group{padding:0;overflow:hidden}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{font-size:26px;font-weight:800;direction:ltr;text-align:right}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.chip{white-space:nowrap;border:1px solid var(--line);background:var(--card)}
+.chip.on{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+.bar{display:flex;align-items:center;gap:10px;margin:9px 0}
+.bar .nm{width:116px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .tr{flex:1;height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
+.bar .fl{height:100%;background:var(--bar);border-radius:6px}
+.bar .vl{min-width:74px;text-align:left;font-size:13px;direction:ltr}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.toast{position:fixed;bottom:calc(140px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:30;font-size:14px}
+.empty{text-align:center;color:var(--mute);padding:40px 10px}
+.empty .e{font-size:48px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const CATS=[["food","🍽️","אוכל ומסעדות"],["groc","🛒","סופר ומצרכים"],["flight","🛫","טיסות"],["lodg","🏨","לינה"],["trans","🚕","תחבורה"],["fuel","⛽","דלק וחניה"],["act","🎟️","אטרקציות ובילויים"],["shop","🛍️","קניות"],["health","💊","בריאות"],["comm","📶","תקשורת"],["other","📦","אחר"]];
+const catOf=id=>CATS.find(c=>c[0]===id)||CATS[CATS.length-1];
+const $=(s,r=document)=>r.querySelector(s);
+function h(tag,props,...kids){const e=document.createElement(tag);let val;for(const k in props||{}){const v=props[k];if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k==='value')val=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v);}
+for(const c of kids.flat(9)){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)));}
+if(val!==undefined)e.value=val;return e;}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const today=()=>new Date().toLocaleDateString('sv');
+const fmtDay=d=>{try{return new Date(d+'T12:00').toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'})}catch(e){return d}};
+const fmtShort=d=>{try{return new Date(d+'T12:00').toLocaleDateString('he-IL',{day:'numeric',month:'short'})}catch(e){return d}};
+function money(n,c){n=Number(n)||0;try{return new Intl.NumberFormat('he-IL',{style:'currency',currency:c,maximumFractionDigits:2}).format(n)}catch(e){return n.toFixed(2)+' '+c}}
+const num=s=>{const n=parseFloat(String(s||'').replace(',','.'));return isFinite(n)?n:NaN};
+function rateFor(cur,tripId){
+  const t=S.trips.find(x=>x.id===tripId);
+  if(t&&t.rate>0&&t.currency===cur)return t.rate;
+  const f=S.fx&&S.fx.rates&&S.fx.rates[cur];if(f>0)return f;
+  const r=((S.last||{}).rates||{})[cur];return r>0?r:0;
+}
+function ilsOf(e){
+  if(e.currency==='ILS')return e.amount;
+  if(e.ils>0)return e.ils;
+  const r=e.fxrate>0?e.fxrate:rateFor(e.currency,e.tripId);
+  return r>0?e.amount*r:null;
+}
+async function fetchRates(){
+  if(S.fx&&Date.now()-S.fx.ts<6*36e5)return;
+  const out={};let date='';
+  try{const j=await (await fetch('https://api.frankfurter.dev/v1/latest?base=ILS')).json();for(const c in j.rates)if(j.rates[c]>0)out[c]=1/j.rates[c];date=j.date||''}catch(e){}
+  try{const j=await (await fetch('https://open.er-api.com/v6/latest/ILS')).json();if(j.result==='success')for(const c in j.rates)if(!out[c]&&j.rates[c]>0)out[c]=1/j.rates[c]}catch(e){}
+  if(Object.keys(out).length){S.fx={rates:out,date:date||today(),ts:Date.now()};lsSave();if(!document.querySelector('.ov'))render()}
+}
+function ilsStr(arr){
+  if(!arr.some(e=>e.currency!=='ILS'))return '';
+  let s=0,miss=0;arr.forEach(e=>{const v=ilsOf(e);v==null?miss++:s+=v});
+  return '≈ '+money(s,'ILS')+(miss?' (+'+miss+' ללא שער)':'');
+}
+function ilsLine(e){
+  if(e.currency==='ILS')return null;
+  const v=ilsOf(e);
+  return h('div',{class:'mute',style:'direction:ltr;text-align:left'},v!=null?((e.ils>0?'':'≈ ')+money(v,'ILS')):'₪ ללא שער');
+}
+
+/* ---------- state + storage ---------- */
+const S={trips:[],exps:[],tripId:null,view:'exp',unit:null,q:'',cloud:false};
+const LS='travelExpenses.v1';
+let dbc=null,baseId=null;
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({trips:S.trips,exps:S.exps,tripId:S.tripId,last:S.last,fx:S.fx}))}catch(e){}}
+function lsLoad(){try{const o=JSON.parse(localStorage.getItem(LS)||'{}');S.trips=o.trips||[];S.exps=o.exps||[];S.tripId=o.tripId||null;S.last=o.last||{};S.fx=o.fx||null}catch(e){S.last={}}}
+const key=(k,o)=>(k==='trip'?'t_':'e_')+o.id;
+function remote(op,k,o){if(!dbc)return;try{const d=dbc.collection(baseId).doc(key(k,o));const p=op==='set'?d.set(Object.assign({kind:k},o)):d.delete();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+function saveItem(k,o){const arr=k==='trip'?S.trips:S.exps;const i=arr.findIndex(x=>x.id===o.id);if(i<0)arr.push(o);else arr[i]=o;lsSave();remote('set',k,o)}
+function delItem(k,id){const arr=k==='trip'?S.trips:S.exps;const i=arr.findIndex(x=>x.id===id);if(i<0)return;const o=arr[i];arr.splice(i,1);lsSave();remote('del',k,o)}
+function rows(snap){const f=d=>typeof d.data==='function'?d.data():d;if(Array.isArray(snap))return snap.map(f);if(snap&&snap.docs)return snap.docs.map(f);const out=[];if(snap&&snap.forEach)snap.forEach(d=>out.push(f(d)));return out}
+async function connect(){
+  try{
+    if(!window.claude||!claude.use)return;
+    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+    if(!db||!user)return;
+    baseId='data/users/'+await user.id();dbc=db;
+    let first=true;
+    db.collection(baseId).onSnapshot(snap=>{
+      const r=rows(snap).filter(x=>x&&x.id);
+      if(first&&!r.length&&(S.trips.length||S.exps.length)){first=false;S.cloud=true;
+        S.trips.forEach(t=>remote('set','trip',t));S.exps.forEach(e=>remote('set','exp',e));render();return}
+      first=false;
+      S.trips=r.filter(x=>x.kind==='trip');S.exps=r.filter(x=>x.kind==='exp');
+      if(!S.trips.find(t=>t.id===S.tripId))S.tripId=S.trips.length?latestTrip().id:null;
+      S.cloud=true;lsSave();if(!document.querySelector('.ov'))render();
+    });
+  }catch(e){}
+}
+const latestTrip=()=>S.trips.slice().sort((a,b)=>(b.created||0)-(a.created||0))[0];
+const curTrip=()=>S.trips.find(t=>t.id===S.tripId)||null;
+function inScope(){return S.exps.filter(e=>!S.tripId||S.tripId==='all'||e.tripId===S.tripId)}
+const tripName=id=>(S.trips.find(t=>t.id===id)||{}).name||'';
+const tripLocked=id=>!!(S.trips.find(t=>t.id===id)||{}).locked;
+const inRange=e=>{const t=S.trips.find(x=>x.id===e.tripId);return !t||((!t.start||e.date>=t.start)&&(!t.end||e.date<=t.end))};
+const clampDate=(d,t)=>(t&&t.start&&d<t.start)?t.start:((t&&t.end&&d>t.end)?t.end:d);
+const rangeTxt=t=>(t.start?fmtShort(t.start):'…')+' – '+(t.end?fmtShort(t.end):'…');
+const plusDays=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('sv')};
+
+/* ---------- ui helpers ---------- */
+function toast(m){const t=h('div',{class:'toast'},m);document.body.append(t);setTimeout(()=>t.remove(),1800)}
+function sheet(title,...body){const ov=h('div',{class:'ov',onclick:e=>{if(e.target===ov)close()}});const close=()=>{ov.remove();};
+  ov.append(h('div',{class:'sheet'},h('h3',{},title),...body));document.body.append(ov);ov.close=close;return ov}
+
+/* ---------- currency picker ---------- */
+const CURS=[['ILS','₪ שקל ישראלי'],['USD','$ דולר אמריקאי'],['EUR','€ יורו'],['GBP','£ לירה שטרלינג'],['CHF','פרנק שוויצרי'],['JPY','¥ ין יפני'],['CAD','דולר קנדי'],['AUD','דולר אוסטרלי'],['NZD','דולר ניו זילנדי'],['SEK','כתר שוודי'],['NOK','כתר נורווגי'],['DKK','כתר דני'],['ISK','כתר איסלנדי'],['PLN','זלוטי פולני'],['CZK','כתר צ׳כי'],['HUF','פורינט הונגרי'],['RON','לאו רומני'],['BGN','לב בולגרי'],['RSD','דינר סרבי'],['TRY','לירה טורקית'],['GEL','לארי גאורגי'],['AMD','דראם ארמני'],['UAH','הריבניה אוקראינית'],['AED','דירהאם אמירתי'],['EGP','לירה מצרית'],['JOD','דינר ירדני'],['MAD','דירהאם מרוקאי'],['ZAR','ראנד דרום אפריקאי'],['THB','באט תאילנדי'],['VND','דונג וייטנאמי'],['IDR','רופיה אינדונזית'],['MYR','רינגיט מלזי'],['SGD','דולר סינגפורי'],['PHP','פסו פיליפיני'],['INR','רופי הודי'],['LKR','רופי סרי לנקי'],['CNY','יואן סיני'],['HKD','דולר הונג קונגי'],['KRW','וון דרום קוריאני'],['MXN','פסו מקסיקני'],['BRL','ריאל ברזילאי'],['ARS','פסו ארגנטינאי'],['CLP','פסו צ׳יליאני'],['COP','פסו קולומביאני'],['PEN','סול פרואני']];
+function curPicker(val){
+  const sel=h('select',{},CURS.map(c=>h('option',{value:c[0]},c[0]+' · '+c[1])),h('option',{value:'__x'},'אחר…'));
+  const txt=h('input',{type:'text',placeholder:'קוד מטבע, למשל NGN',maxlength:'5',autocapitalize:'characters',style:'direction:ltr;text-align:right;margin-top:6px;display:none'});
+  const el=h('div',{},sel,txt);const cbs=[];const fire=()=>cbs.forEach(f=>f());
+  const apply=v=>{v=(v||'USD').toUpperCase();if(CURS.some(c=>c[0]===v)){sel.value=v;txt.style.display='none'}else{sel.value='__x';txt.style.display='';txt.value=v}};
+  sel.addEventListener('change',()=>{txt.style.display=sel.value==='__x'?'':'none';fire()});
+  txt.addEventListener('input',fire);apply(val);
+  return {el,get value(){return sel.value==='__x'?txt.value:sel.value},set value(v){apply(v)},addEventListener(ev,fn){cbs.push(fn)}};
+}
+
+/* ---------- forms ---------- */
+function expenseForm(ex){
+  if(!S.trips.length){toast('קודם צריך ליצור נסיעה');return tripForm()}
+  const open=S.trips.filter(t=>!t.locked);
+  const lockMsg='הנסיעה נעולה. אפשר לפתוח נעילה ברשימת הנסיעות';
+  if(ex&&tripLocked(ex.tripId)){toast(lockMsg);return}
+  if(!ex&&curTrip()&&curTrip().locked){toast(lockMsg);return}
+  if(!open.length){toast('כל הנסיעות נעולות. אפשר לפתוח נעילה ברשימת הנסיעות');return}
+  const isNew=!ex;const L=S.last||{};
+  const t0=curTrip()||open.slice().sort((a,b)=>(b.created||0)-(a.created||0))[0];
+  ex=ex||{id:uid(),tripId:t0.id,date:today(),currency:t0.currency||'USD',category:L.category||'food'};
+  const f={};
+  f.amount=h('input',{type:'text',inputmode:'decimal',placeholder:'0.00',value:ex.amount||'',style:'font-size:24px;font-weight:700;direction:ltr;text-align:right'});
+  f.cur=curPicker(ex.currency);
+  f.ils=h('input',{type:'text',inputmode:'decimal',placeholder:'אופציונלי',value:ex.ils||'',style:'direction:ltr;text-align:right'});
+  f.desc=h('input',{type:'text',placeholder:'למשל: ארוחת ערב',value:ex.desc||''});
+  f.place=h('input',{type:'text',placeholder:'למשל: Trattoria Roma',value:ex.place||''});
+  f.cat=h('select',{value:ex.category},CATS.map(c=>h('option',{value:c[0]},c[1]+' '+c[2])));
+  f.date=h('input',{type:'date',value:ex.date});
+  f.notes=h('textarea',{placeholder:'הערות',value:ex.notes||''});
+  f.trip=h('select',{value:ex.tripId},open.map(t=>h('option',{value:t.id},t.name)));
+  const tr0=()=>S.trips.find(x=>x.id===f.trip.value)||{};
+  const dh=h('div',{class:'mute',style:'margin-top:4px;min-height:16px'});
+  const chk=()=>{const t=tr0(),d=f.date.value||today();dh.textContent=((t.start&&d<t.start)||(t.end&&d>t.end))?'מחוץ לטווח הנסיעה: ייכלל בסכומים אך לא בממוצע היומי':''};
+  f.date.addEventListener('change',chk);f.trip.addEventListener('change',chk);chk();
+  const ilsWrap=h('div',{},h('label',{},'חויב בויזה בש״ח (אם ידוע, גובר על השער)'),f.ils);
+  const prev=h('div',{class:'mute',style:'margin-top:6px;direction:ltr;text-align:right;min-height:18px'});
+  const sync=()=>{const cur=f.cur.value.trim().toUpperCase(),a=num(f.amount.value);ilsWrap.style.display=cur==='ILS'?'none':'';prev.textContent='';
+    if(!(a>0)||!cur||cur==='ILS')return;const tmp={currency:cur,amount:a,ils:num(f.ils.value)||0,tripId:f.trip.value};const v=ilsOf(tmp);
+    prev.textContent=v!=null?((tmp.ils>0?'':'≈ ')+money(v,'ILS')):'אין שער ל-'+cur+'. הגדירו שער בנסיעה או הזינו חיוב בש״ח'};
+  ['cur','amount','ils'].forEach(k=>f[k].addEventListener('input',sync));f.trip.addEventListener('change',sync);sync();
+  if(isNew)f.trip.addEventListener('change',()=>{const t=S.trips.find(x=>x.id===f.trip.value);if(t){f.cur.value=t.currency;sync()}});
+  const err=h('div',{class:'mute',style:'color:var(--danger);min-height:18px;margin-top:8px'});
+  const ov=sheet(isNew?'הוצאה חדשה':'עריכת הוצאה',
+    h('div',{class:'row'},h('div',{class:'grow'},h('label',{},'סכום'),f.amount),h('div',{style:'width:175px'},h('label',{},'מטבע'),f.cur.el)),
+    prev,ilsWrap,
+    h('label',{},'תיאור'),f.desc,
+    h('label',{},'מקום / ספק'),f.place,
+    h('div',{class:'row'},h('div',{class:'grow'},h('label',{},'סוג הוצאה'),f.cat),h('div',{class:'grow'},h('label',{},'תאריך'),f.date)),dh,
+    open.length>1?[h('label',{},'נסיעה'),f.trip]:null,
+    h('label',{},'הערות'),f.notes,err,
+    h('div',{class:'row',style:'margin-top:14px'},
+      h('button',{class:'pri grow',onclick:()=>{
+        const amount=num(f.amount.value),cur=f.cur.value.trim().toUpperCase();
+        if(!(amount>0)){err.textContent='נא להזין סכום תקין';return}
+        if(!cur){err.textContent='נא להזין מטבע';return}        const ils=num(f.ils.value);
+        const o={id:ex.id,tripId:f.trip.value,amount,currency:cur,ils:(cur!=='ILS'&&ils>0)?ils:0,desc:f.desc.value.trim(),place:f.place.value.trim(),category:f.cat.value,date:f.date.value||today(),notes:f.notes.value.trim(),created:ex.created||Date.now()};
+        if(!(o.ils>0)&&cur!=='ILS'){const tr=S.trips.find(x=>x.id===o.tripId);const manual=tr&&tr.rate>0&&tr.currency===cur;const fx=S.fx&&S.fx.rates&&S.fx.rates[cur];o.fxrate=(!manual&&fx>0)?((ex.fxrate>0&&ex.currency===cur)?ex.fxrate:fx):0}else o.fxrate=0;
+        const rt=(S.last&&S.last.rates)||{};if(o.ils>0)rt[cur]=o.ils/amount;S.last={currency:cur,category:o.category,rates:rt};saveItem('exp',o);ov.close();render();toast('נשמר ✓')}},'שמירה'),
+      isNew?null:h('button',{class:'dng',onclick:function(){if(this.dataset.s){delItem('exp',ex.id);ov.close();render();toast('נמחק')}else{this.dataset.s=1;this.textContent='בטוח? לחץ שוב'}}},'מחיקה'),
+      h('button',{class:'ghost',onclick:()=>ov.close()},'ביטול')));
+  if(isNew)setTimeout(()=>f.amount.focus(),150);
+}
+function tripForm(t){
+  if(t&&t.locked){toast('הנסיעה נעולה. לחצו על 🔒 כדי לפתוח נעילה');return}
+  const isNew=!t;t=t||{id:uid(),currency:'EUR',start:today(),end:plusDays(today(),7)};
+  const n=h('input',{type:'text',placeholder:'למשל: רומא 2026',value:t.name||''});
+  const s=h('input',{type:'date',value:t.start||''}),e=h('input',{type:'date',value:t.end||''});
+  const c=curPicker(t.currency);
+  const r=h('input',{type:'text',inputmode:'decimal',placeholder:'למשל 3.9',value:t.rate||'',style:'direction:ltr;text-align:right'});
+  const err=h('div',{style:'color:var(--danger);min-height:18px;margin-top:8px;font-size:13px'});
+  const ov=sheet(isNew?'נסיעה חדשה':'עריכת נסיעה',
+    h('label',{},'שם הנסיעה'),n,
+    h('div',{class:'row'},h('div',{class:'grow'},h('label',{},'תאריך התחלה'),s),h('div',{class:'grow'},h('label',{},'תאריך סיום'),e)),
+    h('label',{},'מטבע הנסיעה (ברירת המחדל לכל הוצאה בנסיעה זו)'),c.el,h('div',{class:'mute',style:'margin-top:6px'},'למשל EUR לאירופה, USD לארה״ב, GBP לבריטניה. אפשר לשנות מטבע בכל הוצאה בנפרד.'),h('label',{},'שער ידני לש״ח (אופציונלי)'),r,h('div',{class:'mute',style:'margin-top:6px'},'ברירת המחדל: שער עדכני שנמשך אוטומטית. הזינו שער רק אם רוצים לקבע אותו (כמה ₪ שווה יחידה אחת של מטבע הנסיעה). סכום עם ≈ הוא הערכה, ואפשר להזין חיוב מדויק בכל הוצאה.'),err,
+    h('div',{class:'row',style:'margin-top:14px'},
+      h('button',{class:'pri grow',onclick:()=>{
+        if(!n.value.trim()){err.textContent='נא להזין שם לנסיעה';return}
+        if(!s.value||!e.value){err.textContent='נא להזין תאריך התחלה ותאריך סיום';return}
+        if(e.value<s.value){err.textContent='תאריך הסיום קודם לתאריך ההתחלה';return}        const o={id:t.id,name:n.value.trim(),start:s.value,end:e.value,currency:c.value.trim().toUpperCase()||'USD',rate:num(r.value)>0?num(r.value):0,locked:!!t.locked,created:t.created||Date.now()};
+        saveItem('trip',o);S.tripId=o.id;ov.close();render()}},'שמירה'),
+      isNew?null:h('button',{class:'dng',onclick:function(){if(this.dataset.s){S.exps.filter(x=>x.tripId===t.id).forEach(x=>delItem('exp',x.id));delItem('trip',t.id);S.tripId=S.trips.length?latestTrip().id:null;ov.close();render()}else{this.dataset.s=1;this.textContent='ימחק גם את כל ההוצאות. לחץ שוב'}}},'מחיקה'),
+      h('button',{class:'ghost',onclick:()=>ov.close()},'ביטול')));
+  setTimeout(()=>n.focus(),150);
+}
+function csvSheet(){
+  const list=inScope().slice().sort((a,b)=>a.date<b.date?-1:1);
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const lines=[['תאריך','נסיעה','סכום','מטבע','בש"ח','תיאור','מקום / ספק','סוג','הערות'].map(q).join(',')];
+  list.forEach(e=>lines.push([e.date,tripName(e.tripId),e.amount,e.currency,ilsOf(e)||'',e.desc,e.place,catOf(e.category)[2],e.notes].map(q).join(',')));
+  const ta=h('textarea',{style:'min-height:180px;direction:ltr;font-size:12px'});ta.value=lines.join('\n');
+  const ov=sheet('ייצוא CSV',h('div',{class:'mute'},'מעתיקים ומדביקים בגיליון (Sheets / Excel). מתייחס לנסיעה המסומנת למעלה.'),h('div',{style:'height:8px'}),ta,
+    h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'pri grow',onclick:()=>{ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}
+      if(navigator.clipboard)navigator.clipboard.writeText(ta.value).then(()=>toast('הועתק ✓')).catch(()=>{});else toast(ok?'הועתק ✓':'סמן והעתק ידנית')}},'העתקה'),h('button',{class:'ghost',onclick:()=>ov.close()},'סגירה')));
+}
+
+function backupSheet(){
+  const ta=h('textarea',{style:'min-height:200px;direction:ltr;font-size:12px'});ta.value=JSON.stringify({v:1,trips:S.trips,exps:S.exps,last:S.last});
+  const ov=sheet('גיבוי JSON',h('div',{class:'mute'},'מעתיקים ושומרים במקום בטוח (הערות, מייל לעצמכם וכו׳). אפשר לשחזר מכאן בכל מכשיר.'),h('div',{style:'height:8px'}),ta,
+    h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'pri grow',onclick:()=>{ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}
+      if(navigator.clipboard)navigator.clipboard.writeText(ta.value).then(()=>toast('הועתק ✓')).catch(()=>{});else toast(ok?'הועתק ✓':'סמן והעתק ידנית')}},'העתקה'),h('button',{class:'ghost',onclick:()=>ov.close()},'סגירה')));
+}
+function restoreSheet(){
+  const ta=h('textarea',{placeholder:'הדביקו כאן את טקסט הגיבוי',style:'min-height:200px;direction:ltr;font-size:12px'});
+  const err=h('div',{style:'color:var(--danger);min-height:18px;margin-top:8px;font-size:13px'});
+  const ov=sheet('שחזור מגיבוי',h('div',{class:'mute'},'הנסיעות וההוצאות מהגיבוי יתווספו, ופריטים עם אותו מזהה יוחלפו.'),h('div',{style:'height:8px'}),ta,err,
+    h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'pri grow',onclick:()=>{
+      try{const o=JSON.parse(ta.value);if(!Array.isArray(o.trips)||!Array.isArray(o.exps))throw 0;
+        o.trips.filter(t=>t&&t.id&&t.name).forEach(t=>saveItem('trip',t));o.exps.filter(e=>e&&e.id&&e.tripId&&e.amount>0&&e.currency).forEach(e=>saveItem('exp',e));
+        if(o.last&&o.last.rates)S.last=Object.assign({},S.last,{rates:Object.assign({},(S.last||{}).rates,o.last.rates)});
+        if(!S.tripId&&S.trips.length)S.tripId=latestTrip().id;lsSave();ov.close();render();toast('שוחזר ✓')}
+      catch(e){err.textContent='הטקסט אינו גיבוי תקין'}}},'שחזור'),h('button',{class:'ghost',onclick:()=>ov.close()},'ביטול')));
+}
+
+/* ---------- views ---------- */
+function header(){
+  const sel=h('select',{value:S.tripId||'all',onchange:e=>{S.tripId=e.target.value;lsSave();render()}},
+    h('option',{value:'all'},'כל הנסיעות'),S.trips.map(t=>h('option',{value:t.id},(t.locked?'🔒 ':'✈️ ')+t.name)));
+  return h('header',{},sel,h('button',{onclick:()=>tripForm()},'＋ נסיעה'));
+}
+function viewExpenses(){
+  const out=[];let list=inScope();
+  out.push(h('input',{type:'search',placeholder:'🔍 חיפוש לפי תיאור, מקום / ספק או הערה',value:S.q,oninput:e=>{S.q=e.target.value;const p=e.target.selectionStart;render();const n=$('input[type=search]');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(x){}}}}));
+  const q=S.q.trim().toLowerCase();
+  if(S.cat){const c=catOf(S.cat);list=list.filter(e=>e.category===S.cat);
+    out.push(h('div',{class:'row',style:'margin:10px 0 2px'},h('button',{class:'chip on',onclick:()=>{S.cat=null;render()}},c[1]+' '+c[2]+'  ✕'),h('div',{class:'mute'},'מסונן לפי סוג הוצאה')))}
+  if(q)list=list.filter(e=>[e.desc,e.place,e.notes,catOf(e.category)[2]].join(' ').toLowerCase().includes(q));
+  if(S.cat&&list.length){const tt={};list.forEach(e=>tt[e.currency]=(tt[e.currency]||0)+e.amount);
+    out.push(h('div',{class:'card',style:'margin-top:8px'},h('div',{class:'mute'},'סה״כ בסוג הוצאה זה ('+list.length+' הוצאות)'),h('div',{style:'font-weight:800;font-size:20px;direction:ltr;text-align:right'},[Object.keys(tt).map(c=>money(tt[c],c)).join(' · '),ilsStr(list)].filter(Boolean).join(' = '))))}
+  if(!list.length){out.push(h('div',{class:'empty'},h('div',{class:'e'},'🧾'),h('div',{},q?'לא נמצאו הוצאות':'עוד אין הוצאות. לחצו על ＋ כדי להוסיף.')));return out}
+  const days={};list.forEach(e=>(days[e.date]=days[e.date]||[]).push(e));
+  Object.keys(days).sort().reverse().forEach(d=>{
+    const arr=days[d].sort((a,b)=>(b.created||0)-(a.created||0));const tot={};arr.forEach(e=>tot[e.currency]=(tot[e.currency]||0)+e.amount);
+    out.push(h('div',{class:'dayh'},h('span',{},fmtDay(d)),h('span',{style:'direction:ltr'},[Object.keys(tot).map(c=>money(tot[c],c)).join(' · '),ilsStr(arr)].filter(Boolean).join(' = '))));
+    out.push(h('div',{class:'card group'},arr.map(e=>{const c=catOf(e.category);
+      return h('div',{class:'item',onclick:()=>expenseForm(e)},h('div',{class:'ico'},c[1]),
+        h('div',{class:'grow'},h('div',{class:'ttl'},e.desc||c[2]),h('div',{class:'mute',style:'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},[e.place,S.tripId==='all'||!S.tripId?tripName(e.tripId):null,inRange(e)?null:'📅 מחוץ לטווח',e.notes].filter(Boolean).join(' · ')||c[2])),
+        h('div',{style:'text-align:left'},h('div',{class:'amt'},money(e.amount,e.currency)),ilsLine(e)))}))); });
+  return out;
+}
+function pickCat(k){S.cat=k;S.q='';S.view='exp';render();scrollTo(0,0)}
+function bars(items,fmt){const mx=Math.max(...items.map(i=>i.v),1);return items.map(i=>h('div',{class:'bar',style:i.k?'cursor:pointer':'',onclick:()=>{if(i.k)pickCat(i.k)}},h('div',{class:'nm'},i.n),h('div',{class:'tr'},h('div',{class:'fl',style:'width:'+Math.max(2,i.v/mx*100)+'%'})),h('div',{class:'vl'},fmt(i.v,i))))}
+function viewStats(){
+  const all=inScope();
+  if(!all.length)return [h('div',{class:'empty'},h('div',{class:'e'},'📊'),h('div',{},'הסטטיסטיקה תופיע אחרי שתוסיפו הוצאות'))];
+  const curs={};all.forEach(e=>curs[e.currency]=(curs[e.currency]||0)+1);
+  const hasIls=all.some(e=>ilsOf(e)!=null),allIls=all.every(e=>ilsOf(e)!=null);
+  const units=[];if(hasIls)units.push('ILS');Object.keys(curs).sort((a,b)=>curs[b]-curs[a]).forEach(c=>{if(c!=='ILS'||!hasIls)units.push(c)});
+  if(!units.includes(S.unit))S.unit=allIls?'ILS':units[0];
+  const u=S.unit;const val=e=>u==='ILS'?ilsOf(e):(e.currency===u?e.amount:null);
+  const list=all.filter(e=>val(e)!=null),skipped=all.length-list.length;
+  const m=v=>money(v,u);const total=list.reduce((s,e)=>s+val(e),0);
+  const inList=list.filter(inRange),outN=list.length-inList.length;
+  const span=new Set(inList.map(e=>e.date)).size,avgTotal=inList.reduce((s,e)=>s+val(e),0);
+  const byCat={},byDay={},byPlace={};
+  list.forEach(e=>{byCat[e.category]=(byCat[e.category]||0)+val(e);byDay[e.date]=(byDay[e.date]||0)+val(e);if(e.place)byPlace[e.place]=(byPlace[e.place]||0)+val(e)});
+  const catItems=Object.keys(byCat).map(k=>({n:catOf(k)[1]+' '+catOf(k)[2],v:byCat[k],k})).sort((a,b)=>b.v-a.v);
+  const dayItems=Object.keys(byDay).sort().map(d=>({n:fmtShort(d),v:byDay[d]}));
+  const placeItems=Object.keys(byPlace).map(k=>({n:k,v:byPlace[k]})).sort((a,b)=>b.v-a.v).slice(0,5);
+  const top=list.slice().sort((a,b)=>val(b)-val(a)).slice(0,5);
+  const out=[];
+  out.push(h('div',{class:'chips'},units.map(x=>h('button',{class:'chip'+(x===u?' on':''),onclick:()=>{S.unit=x;render()}},x==='ILS'?'₪ מאוחד בש״ח':x))));
+  if(skipped)out.push(h('div',{class:'mute',style:'margin:6px 2px'},skipped+' הוצאות לא נכללות (אין להן חיוב בש״ח / מטבע אחר)'));
+  out.push(h('div',{style:'height:8px'}),h('div',{class:'grid2'},
+    h('div',{class:'card'},h('div',{class:'mute'},'סה״כ'),h('div',{class:'big'},m(total))),
+    h('div',{class:'card'},h('div',{class:'mute'},'ממוצע ליום ('+span+' ימים עם הוצאות בטווח)'),h('div',{class:'big'},span?m(avgTotal/span):'—'),outN?h('div',{class:'mute',style:'margin-top:4px'},'לא כולל '+outN+' הוצאות מחוץ לטווח'):null),
+    h('div',{class:'card'},h('div',{class:'mute'},'מס׳ הוצאות'),h('div',{class:'big'},list.length)),
+    h('div',{class:'card'},h('div',{class:'mute'},'הוצאה ממוצעת'),h('div',{class:'big'},m(total/list.length)))));
+  out.push(h('h2',{},'לפי סוג הוצאה (לחיצה על שורה פותחת את ההוצאות)'),h('div',{class:'card'},bars(catItems,(v)=>m(v)+' ('+Math.round(v/total*100)+'%)')));
+  out.push(h('h2',{},'לפי יום'),h('div',{class:'card'},bars(dayItems,v=>m(v))));
+  if(placeItems.length)out.push(h('h2',{},'המקומות / הספקים היקרים ביותר'),h('div',{class:'card'},bars(placeItems,v=>m(v))));
+  out.push(h('h2',{},'ההוצאות הגדולות'),h('div',{class:'card group'},top.map(e=>h('div',{class:'item',onclick:()=>expenseForm(e)},h('div',{class:'ico'},catOf(e.category)[1]),h('div',{class:'grow'},h('div',{class:'ttl'},e.desc||catOf(e.category)[2]),h('div',{class:'mute'},[e.place,fmtShort(e.date)].filter(Boolean).join(' · '))),h('div',{class:'amt'},m(val(e)))))));
+  return out;
+}
+function viewTrips(){
+  const out=[h('div',{class:'row',style:'margin:12px 0'},h('button',{class:'pri grow',onclick:()=>tripForm()},'＋ נסיעה חדשה'),h('button',{onclick:csvSheet},'ייצוא CSV')),h('div',{class:'row',style:'margin-bottom:12px'},h('button',{class:'ghost grow',onclick:backupSheet},'גיבוי JSON'),h('button',{class:'ghost grow',onclick:restoreSheet},'שחזור מגיבוי'))];
+  if(!S.trips.length)out.push(h('div',{class:'empty'},h('div',{class:'e'},'✈️'),h('div',{},'עוד אין נסיעות')));
+  S.trips.slice().sort((a,b)=>(b.created||0)-(a.created||0)).forEach(t=>{
+    const ex=S.exps.filter(e=>e.tripId===t.id);const tot={};ex.forEach(e=>tot[e.currency]=(tot[e.currency]||0)+e.amount);
+    out.push(h('div',{class:'card',onclick:()=>{S.tripId=t.id;S.view='exp';S.cat=null;S.q='';lsSave();render();scrollTo(0,0)},style:'cursor:pointer'},
+      h('div',{class:'row'},h('div',{class:'grow ttl',style:'font-size:17px'},(t.locked?'🔒 ':'✈️ ')+t.name),
+        h('button',{class:t.locked?'pri':'ghost',style:'padding:6px 12px;min-height:36px',onclick:e=>{e.stopPropagation();saveItem('trip',Object.assign({},t,{locked:!t.locked}));render();toast(t.locked?'הנסיעה נפתחה לעריכה':'הנסיעה ננעלה 🔒')}},t.locked?'🔒 נעולה':'🔓 נעילה'),
+        h('button',{class:'ghost','aria-label':'עריכת נסיעה',style:'padding:6px 12px;min-height:36px',onclick:e=>{e.stopPropagation();tripForm(t)}},'✏️')),
+      h('div',{class:'mute'},[(t.start||t.end)?rangeTxt(t):null,ex.length+' הוצאות',(!t.start||!t.end)?'⚠️ חסר טווח תאריכים (ערכו את הנסיעה)':null].filter(Boolean).join(' · ')),
+      h('div',{style:'margin-top:6px;direction:ltr;text-align:right;font-weight:600'},[Object.keys(tot).map(c=>money(tot[c],c)).join(' · '),ilsStr(ex)].filter(Boolean).join(' = ')||'—')));
+  });
+  out.push(h('div',{class:'mute',style:'margin:14px 4px'},S.fx?'💱 שערי המרה עודכנו: '+fmtShort(S.fx.date):'💱 שערים עדיין לא נמשכו (נדרש אינטרנט)'));
+  out.push(h('div',{class:'mute',style:'margin:18px 4px;line-height:1.6'},S.cloud?'☁️ הנתונים נשמרים בחשבון שלך ומסונכרנים בין מכשירים.':'📱 הנתונים נשמרים במכשיר הזה בלבד. מומלץ לייצא CSV מדי פעם לגיבוי.'));
+  return out;
+}
+function render(){
+  const app=$('#app');app.replaceChildren();
+  document.querySelectorAll('nav,.fab').forEach(n=>n.remove());
+  if(!S.trips.length&&S.view!=='trips'){
+    app.append(h('div',{class:'empty',style:'padding-top:80px'},h('div',{class:'e'},'🧳'),h('h2',{style:'color:var(--ink);font-size:20px'},'מעקב הוצאות בנסיעה'),h('div',{},'מתחילים בנסיעה הראשונה'),h('div',{style:'height:14px'}),h('button',{class:'pri',onclick:()=>tripForm()},'＋ יצירת נסיעה')));return}
+  app.append(header());
+  const v=S.view==='stats'?viewStats():S.view==='trips'?viewTrips():viewExpenses();
+  app.append(...v);
+  const tab=(id,ic,t)=>h('button',{class:S.view===id?'on':'',onclick:()=>{S.view=id;render();scrollTo(0,0)}},h('span',{},ic),t);
+  document.body.append(h('nav',{},tab('exp','🧾','הוצאות'),tab('stats','📊','סטטיסטיקה'),tab('trips','✈️','נסיעות')));
+  document.body.append(h('button',{class:'fab',onclick:()=>expenseForm(),'aria-label':'הוסף הוצאה'},'+'));
+}
+const SNAP={"date":"2026-12-02","rates":{"BGN":1.81298,"GEL":1.25813,"AED":0.890536,"EGP":0.0606565,"JOD":4.61282,"MAD":0.322697,"VND":0.000124956,"LKR":0.00997613,"AMD":0.00905175,"UAH":0.0721066,"RSD":0.0300706,"ARS":0.00202184,"CLP":0.00316965,"COP":0.00094809,"PEN":0.933725,"AUD":2.16277,"BRL":0.583703,"CAD":2.2898,"CHF":3.84246,"CNY":0.490124,"CZK":0.145618,"DKK":0.474203,"EUR":3.54384,"GBP":4.25007,"HKD":0.41658,"HUF":0.00960892,"IDR":0.000177305,"INR":0.035105,"ISK":0.0258679,"JPY":0.020231,"KRW":0.0024593,"MXN":0.166467,"MYR":0.784129,"NOK":0.331697,"NZD":1.77001,"PHP":0.0510162,"PLN":0.801282,"RON":0.663922,"SEK":0.315627,"SGD":2.52143,"THB":0.0958589,"TRY":0.0641824,"USD":3.26445,"ZAR":0.18748}};
+lsLoad();if(!S.tripId&&S.trips.length)S.tripId=latestTrip().id;
+if(!S.fx||(S.fx.date||'')<SNAP.date)S.fx={rates:SNAP.rates,date:SNAP.date,ts:0};
+render();connect();fetchRates();
+try{if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+</script>
+</body>
+</html>
