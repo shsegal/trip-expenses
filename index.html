@@ -150,7 +150,7 @@ const plusDays=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);ret
 /* ---------- Google Drive sync (appDataFolder) ---------- */
 const GCID='882884943374-6lu1edt8bfoakjg9jie7j37icfur5mou.apps.googleusercontent.com';/* Google OAuth Client ID */
 const GSCOPE='https://www.googleapis.com/auth/drive.appdata',DFILE='trip-expenses.json',LSD='travelExpenses.drive';
-const D={tok:null,exp:0,fid:null,busy:false,again:false,tc:null,t:null,status:''};
+const D={tok:null,exp:0,fid:null,busy:false,again:false,tc:null,t:null,status:'',ok:null};
 const dLinked=()=>{try{return !!GCID&&localStorage.getItem(LSD)==='1'}catch(e){return false}};
 function setDS(t){D.status=t;const el=document.getElementById('dstat');if(el)el.textContent=t}
 function loadGis(){return new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=()=>res();s.onerror=()=>rej(new Error('gis'));document.head.append(s)})}
@@ -183,6 +183,7 @@ function mergeData(rem){
   all.forEach(v=>{if(v.del){if(v.u>old)S.tomb.push({k:v.k,id:v.x.id,u:v.u})}else(v.k==='trip'?S.trips:S.exps).push(v.x)});
   if(S.tripId!=='all'&&!S.trips.find(t=>t.id===S.tripId))S.tripId=S.trips.length?latestTrip().id:null;
 }
+const sig=o=>JSON.stringify(['trips','exps','tomb'].map(k=>((o&&o[k])||[]).map(x=>x.id+':'+(x.u||0)).sort()));
 async function syncNow(interactive){
   if(!GCID)return;if(D.busy){D.again=true;return}
   D.busy=true;setDS('מסנכרן…');
@@ -190,14 +191,26 @@ async function syncNow(interactive){
     await getToken(interactive);
     const id=D.fid||await findFile();
     const rem=id?await readRemote(id):null;
+    const before=sig(S),wasOk=D.ok;
     mergeData(rem);lsSave();
-    D.fid=await writeRemote(id,{v:2,trips:S.trips,exps:S.exps,tomb:S.tomb});
+    const out={v:2,trips:S.trips,exps:S.exps,tomb:S.tomb};
+    D.fid=(!id||sig(out)!==sig(rem))?await writeRemote(id,out):id;
+    D.ok=true;
     setDS('מסונכרן ✓ '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}));
-    if(!document.querySelector('.ov'))render();
-  }catch(e){setDS('לא מחובר. לחצו על "חיבור מחדש"');if(interactive)toast('החיבור ל-Drive נכשל')}
+    if(!document.querySelector('.ov')&&(interactive||wasOk!==true||sig(S)!==before))render();
+  }catch(e){const wasOk=D.ok;D.ok=false;setDS('לא מחובר. לחצו על "חיבור מחדש"');if(interactive)toast('החיבור ל-Drive נכשל');if(wasOk!==false&&!document.querySelector('.ov'))render()}
   finally{D.busy=false;if(D.again){D.again=false;schedulePush()}}
 }
 function schedulePush(){if(!dLinked())return;clearTimeout(D.t);D.t=setTimeout(()=>syncNow(false),1500)}
+function syncBanner(){
+  if(!GCID)return null;
+  if(!dLinked())return h('div',{class:'card',style:'border-color:var(--danger)'},h('div',{class:'ttl',style:'color:var(--danger)'},'⚠️ לא מחובר ל-Google Drive'),h('div',{class:'mute',style:'margin:6px 0'},'הנתונים נשמרים רק במכשיר הזה ועלולים ללכת לאיבוד. יש להתחבר לדרייב כדי שיישמרו ויסונכרנו אוטומטית.'),h('button',{class:'pri',onclick:()=>syncNow(true).then(()=>render())},'חיבור ל-Google Drive'));
+  if(D.ok===false)return h('div',{class:'card',style:'border-color:var(--danger)'},h('div',{class:'ttl',style:'color:var(--danger)'},'⚠️ הסנכרון ל-Drive נכשל'),h('div',{class:'mute',style:'margin:6px 0'},'שינויים אחרונים עדיין לא נשמרו בדרייב. יש להתחבר מחדש.'),h('button',{class:'pri',onclick:()=>syncNow(true).then(()=>render())},'חיבור מחדש'));
+  return null}
+function autoSync(){if(dLinked()&&!document.hidden&&!D.busy&&!document.querySelector('.ov'))syncNow(false)}
+setInterval(autoSync,20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
+window.addEventListener('online',autoSync);
 function driveCard(){
   if(!GCID)return null;
   const on=dLinked();
@@ -427,20 +440,22 @@ function viewTrips(){
   });
   {const dc=driveCard();if(dc)out.push(dc)}
   out.push(h('div',{class:'mute',style:'margin:14px 4px'},S.fx?'💱 שערי המרה עודכנו: '+fmtShort(S.fx.date):'💱 שערים עדיין לא נמשכו (נדרש אינטרנט)'));
-  out.push(h('div',{class:'mute',style:'margin:18px 4px;line-height:1.6'},S.cloud?'☁️ הנתונים נשמרים בחשבון שלך ומסונכרנים בין מכשירים.':'📱 הנתונים נשמרים במכשיר הזה בלבד. מומלץ לייצא CSV מדי פעם לגיבוי.'));
+  out.push(h('div',{class:'mute',style:'margin:18px 4px;line-height:1.6'},S.cloud?'☁️ הנתונים נשמרים בחשבון שלך ומסונכרנים בין מכשירים.':(dLinked()?'☁️ הנתונים נשמרים במכשיר ומסונכרנים ל-Google Drive שלכם. מומלץ לגבות JSON מדי פעם.':'📱 הנתונים נשמרים במכשיר הזה בלבד. מומלץ לחבר Google Drive או לייצא CSV לגיבוי.')));
   return out;
 }
 function render(){
   const app=$('#app');app.replaceChildren();
   document.querySelectorAll('nav,.fab').forEach(n=>n.remove());
   if(!S.trips.length&&S.view!=='trips'){
-    app.append(h('div',{class:'empty',style:'padding-top:80px'},h('div',{class:'e'},'🧳'),h('h2',{style:'color:var(--ink);font-size:20px'},'מעקב הוצאות בנסיעה'),h('div',{},'מתחילים בנסיעה הראשונה'),h('div',{style:'height:14px'}),h('button',{class:'pri',onclick:()=>tripForm()},'＋ יצירת נסיעה'),
+    {const b=syncBanner();if(b)app.append(b)}
+    app.append(h('div',{class:'empty',style:'padding-top:40px'},h('div',{class:'e'},'🧳'),h('h2',{style:'color:var(--ink);font-size:20px'},'מעקב הוצאות בנסיעה'),h('div',{},'מתחילים בנסיעה הראשונה'),h('div',{style:'height:14px'}),h('button',{class:'pri',onclick:()=>tripForm()},'＋ יצירת נסיעה'),
       h('div',{style:'height:28px'}),h('div',{class:'mute'},'יש כבר נתונים במכשיר או בדרייב?'),h('div',{style:'height:8px'}),
       GCID?h('button',{onclick:()=>syncNow(true).then(()=>render())},'☁️ חיבור ל-Google Drive'):null,
       GCID?h('div',{style:'height:8px'}):null,
       h('button',{class:'ghost',onclick:restoreSheet},'שחזור מגיבוי JSON'),
       GCID?h('div',{class:'mute',id:'dstat',style:'margin-top:10px'},D.status||''):null));return}
   app.append(header());
+  {const b=syncBanner();if(b)app.append(b)}
   const v=S.view==='stats'?viewStats():S.view==='trips'?viewTrips():viewExpenses();
   app.append(...v);
   const tab=(id,ic,t)=>h('button',{class:S.view===id?'on':'',onclick:()=>{S.view=id;render();scrollTo(0,0)}},h('span',{},ic),t);
