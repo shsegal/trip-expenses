@@ -43,6 +43,9 @@ nav button.on{color:var(--pri);font-weight:700}
 .group{padding:0;overflow:hidden}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .big{font-size:26px;font-weight:800;direction:ltr;text-align:right}
+.catgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.catbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:14px 4px;min-height:92px;border:1px solid var(--line);background:var(--card);border-radius:14px}
+.catbtn .ci{font-size:30px;line-height:1}.catbtn .cl{font-size:13px;line-height:1.2;text-align:center}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .chip{white-space:nowrap;border:1px solid var(--line);background:var(--card)}
 .chip.on{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
@@ -224,23 +227,46 @@ function curPicker(val){
 }
 
 /* ---------- forms ---------- */
-function expenseForm(ex){
+const CF={
+food:['מה אכלתם / שתיתם','למשל: ארוחת ערב','שם המסעדה / בית קפה','למשל: Trattoria Roma'],
+groc:['מה קניתם','למשל: מצרכים לשבוע','שם הסופר / החנות','למשל: Carrefour'],
+flight:['מסלול / פרטי הטיסה','למשל: תל אביב ← רומא','חברת תעופה / סוכן','למשל: Wizz Air'],
+lodg:['סוג הלינה / מספר לילות','למשל: 3 לילות, חדר זוגי','שם המלון / המארח','למשל: Hotel Roma'],
+trans:['סוג התחבורה / מסלול','למשל: מונית מהשדה','חברה / ספק','למשל: Uber'],
+fuel:['דלק / חניה / אגרה','למשל: מילוי טנק','תחנה / חניון','למשל: Shell'],
+act:['שם האטרקציה / הפעילות','למשל: כרטיסים לקולוסאום','מקום / מארגן','למשל: Colosseo'],
+shop:['מה קניתם','למשל: מתנות, בגדים','שם החנות','למשל: Zara'],
+health:['על מה שולם','למשל: תרופות, ביקור רופא','בית מרקחת / מרפאה','למשל: Farmacia'],
+comm:['סוג השירות','למשל: כרטיס eSIM','ספק','למשל: Airalo'],
+other:['תיאור','למשל: טיפ, עמלה','מקום / ספק','']};
+function catPicker(){
+  const ov=sheet('איזו הוצאה להוסיף?',
+    h('div',{class:'mute',style:'margin-bottom:8px'},'בחרו סוג הוצאה כדי להמשיך'),
+    h('div',{class:'catgrid'},CATS.map(c=>h('button',{class:'catbtn',onclick:()=>{ov.close();expenseForm(null,c[0])}},h('span',{class:'ci'},c[1]),h('span',{class:'cl'},c[2])))),
+    h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'ghost grow',onclick:()=>ov.close()},'ביטול')));
+}
+function expenseForm(ex,cat0){
   if(!S.trips.length){toast('קודם צריך ליצור נסיעה');return tripForm()}
   const open=S.trips.filter(t=>!t.locked);
   const lockMsg='הנסיעה נעולה. אפשר לפתוח נעילה ברשימת הנסיעות';
   if(ex&&tripLocked(ex.tripId)){toast(lockMsg);return}
   if(!ex&&curTrip()&&curTrip().locked){toast(lockMsg);return}
   if(!open.length){toast('כל הנסיעות נעולות. אפשר לפתוח נעילה ברשימת הנסיעות');return}
+  if(!ex&&!cat0)return catPicker();
   const isNew=!ex;const L=S.last||{};
   const t0=curTrip()||open.slice().sort((a,b)=>(b.created||0)-(a.created||0))[0];
-  ex=ex||{id:uid(),tripId:t0.id,date:today(),currency:t0.currency||'USD',category:L.category||'food'};
+  ex=ex||{id:uid(),tripId:t0.id,date:today(),currency:t0.currency||'USD',category:cat0||L.category||'food'};
   const f={};
   f.amount=h('input',{type:'text',inputmode:'decimal',placeholder:'0.00',value:ex.amount||'',style:'font-size:24px;font-weight:700;direction:ltr;text-align:right'});
   f.cur=curPicker(ex.currency);
   f.ils=h('input',{type:'text',inputmode:'decimal',placeholder:'אופציונלי',value:ex.ils||'',style:'direction:ltr;text-align:right'});
-  f.desc=h('input',{type:'text',placeholder:'למשל: ארוחת ערב',value:ex.desc||''});
-  f.place=h('input',{type:'text',placeholder:'למשל: Trattoria Roma',value:ex.place||''});
+  f.desc=h('input',{type:'text',placeholder:'',value:ex.desc||''});
+  f.place=h('input',{type:'text',placeholder:'',value:ex.place||''});
   f.cat=h('select',{value:ex.category},CATS.map(c=>h('option',{value:c[0]},c[1]+' '+c[2])));
+  f.cat.value=ex.category;
+  const lDesc=h('label',{}),lPlace=h('label',{});
+  const lab=()=>{const c=CF[f.cat.value]||CF.other;lDesc.textContent=c[0];f.desc.placeholder=c[1];lPlace.textContent=c[2];f.place.placeholder=c[3]};
+  f.cat.addEventListener('change',lab);lab();
   f.date=h('input',{type:'date',value:ex.date});
   f.notes=h('textarea',{placeholder:'הערות',value:ex.notes||''});
   f.trip=h('select',{value:ex.tripId},open.map(t=>h('option',{value:t.id},t.name)));
@@ -259,9 +285,9 @@ function expenseForm(ex){
   const ov=sheet(isNew?'הוצאה חדשה':'עריכת הוצאה',
     h('div',{class:'row'},h('div',{class:'grow'},h('label',{},'סכום'),f.amount),h('div',{style:'width:175px'},h('label',{},'מטבע'),f.cur.el)),
     prev,ilsWrap,
-    h('label',{},'תיאור'),f.desc,
-    h('label',{},'מקום / ספק'),f.place,
-    h('div',{class:'row'},h('div',{class:'grow'},h('label',{},'סוג הוצאה'),f.cat),h('div',{class:'grow'},h('label',{},'תאריך'),f.date)),dh,
+    lDesc,f.desc,
+    lPlace,f.place,
+    h('div',{class:'row'},h('div',{class:'grow'},h('label',{},'סוג הוצאה'+(isNew?'':'')),f.cat),h('div',{class:'grow'},h('label',{},'תאריך'),f.date)),dh,
     open.length>1?[h('label',{},'נסיעה'),f.trip]:null,
     h('label',{},'הערות'),f.notes,err,
     h('div',{class:'row',style:'margin-top:14px'},
