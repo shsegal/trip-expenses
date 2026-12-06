@@ -198,19 +198,20 @@ async function syncNow(interactive){
     D.ok=true;
     setDS('מסונכרן ✓ '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}));
     if(!document.querySelector('.ov')&&(interactive||wasOk!==true||sig(S)!==before))render();
-  }catch(e){const wasOk=D.ok;D.ok=false;setDS('לא מחובר. לחצו על "חיבור מחדש"');if(interactive)toast('החיבור ל-Drive נכשל');if(wasOk!==false&&!document.querySelector('.ov'))render()}
+  }catch(e){const wasOk=D.ok;D.ok=false;D.lastTry=Date.now();setDS('ממתין לחיבור. לחצו על "חיבור מחדש"');if(interactive)toast('החיבור ל-Drive נכשל');if(wasOk!==false&&!document.querySelector('.ov'))render()}
   finally{D.busy=false;if(D.again){D.again=false;schedulePush()}}
 }
 function schedulePush(){if(!dLinked())return;clearTimeout(D.t);D.t=setTimeout(()=>syncNow(false),1500)}
 function syncBanner(){
   if(!GCID)return null;
   if(!dLinked())return h('div',{class:'card',style:'border-color:var(--danger)'},h('div',{class:'ttl',style:'color:var(--danger)'},'⚠️ לא מחובר ל-Google Drive'),h('div',{class:'mute',style:'margin:6px 0'},'הנתונים נשמרים רק במכשיר הזה ועלולים ללכת לאיבוד. יש להתחבר לדרייב כדי שיישמרו ויסונכרנו אוטומטית.'),h('button',{class:'pri',onclick:()=>syncNow(true).then(()=>render())},'חיבור ל-Google Drive'));
-  if(D.ok===false)return h('div',{class:'card',style:'border-color:var(--danger)'},h('div',{class:'ttl',style:'color:var(--danger)'},'⚠️ הסנכרון ל-Drive נכשל'),h('div',{class:'mute',style:'margin:6px 0'},'שינויים אחרונים עדיין לא נשמרו בדרייב. יש להתחבר מחדש.'),h('button',{class:'pri',onclick:()=>syncNow(true).then(()=>render())},'חיבור מחדש'));
+  if(D.ok===false)return h('div',{class:'card'},h('div',{class:'ttl'},'☁️ נדרשת התחברות ל-Drive'),h('div',{class:'mute',style:'margin:6px 0'},'הקישו על הכפתור (או בכל מקום במסך) כדי להשלים את החיבור. עד אז השינויים נשמרים רק במכשיר.'),h('button',{class:'pri',onclick:()=>syncNow(true).then(()=>render())},'התחברות ל-Drive'));
   return null}
 function autoSync(){if(dLinked()&&!document.hidden&&!D.busy&&!document.querySelector('.ov'))syncNow(false)}
 setInterval(autoSync,20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
 window.addEventListener('online',autoSync);
+document.addEventListener('click',()=>{if(dLinked()&&D.ok===false&&!D.busy&&Date.now()-(D.lastTry||0)>3000)syncNow(true).then(()=>render())},true);
 function driveCard(){
   if(!GCID)return null;
   const on=dLinked();
